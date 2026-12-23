@@ -731,7 +731,7 @@ uint32_t SDH_SelectCardType(SDH_T *sdh)
 
     if (SDH_CheckRB(sdh) != Successful)
     {
-        return SDH_ERR_TIMEOUT;
+        return (uint32_t)SDH_ERR_TIMEOUT;
     }
 
     /* if SD card set 4bit */
@@ -824,7 +824,7 @@ uint32_t SDH_SelectCardType(SDH_T *sdh)
         }
         if (SDH_CheckRB(sdh) != Successful)
         {
-            return SDH_ERR_TIMEOUT;
+            return (uint32_t)SDH_ERR_TIMEOUT;
         }
 
         sdh->CTL |= SDH_CTL_DBW_Msk; /* set bus width to 4-bit mode for SD host controller */
@@ -952,7 +952,6 @@ static uint32_t SDH_ResetCard(SDH_T *sdh)
     uint32_t volatile i;
     SDH_INFO_T *pSD;
     uint32_t u32TimeOutCount;
-    uint32_t ret = 0;
 
     sdh->GINTEN = 0ul;
     sdh->CTL &= ~SDH_CTL_SDNWR_Msk;
@@ -1194,7 +1193,7 @@ uint32_t SDH_Read(SDH_T *sdh, uint8_t *pu8BufAddr, uint32_t u32StartSec, uint32_
 
     if (SDH_CheckRB(sdh) != Successful)
     {
-        return SDH_ERR_TIMEOUT;
+        return (uint32_t)SDH_ERR_TIMEOUT;
     }
 
     sdh->BLEN = blksize - 1ul;       /* the actual byte count is equal to (SDBLEN+1) */
@@ -1305,7 +1304,7 @@ uint32_t SDH_Read(SDH_T *sdh, uint8_t *pu8BufAddr, uint32_t u32StartSec, uint32_
 
     if (SDH_CheckRB(sdh) != Successful)
     {
-        return SDH_ERR_TIMEOUT;
+        return (uint32_t)SDH_ERR_TIMEOUT;
     }
 
     SDH_SDCommand(sdh, 7ul, 0ul);
@@ -1373,7 +1372,7 @@ uint32_t SDH_Write(SDH_T *sdh, uint8_t *pu8BufAddr, uint32_t u32StartSec, uint32
 
     if (SDH_CheckRB(sdh) != Successful)
     {
-        return SDH_ERR_TIMEOUT;
+        return (uint32_t)SDH_ERR_TIMEOUT;
     }
 
     /* According to SD Spec v2.0, the write CMD block size MUST be 512, and the start address MUST be 512*n. */
@@ -1470,7 +1469,7 @@ uint32_t SDH_Write(SDH_T *sdh, uint8_t *pu8BufAddr, uint32_t u32StartSec, uint32
 
     if (SDH_CheckRB(sdh) != Successful)
     {
-        return SDH_ERR_TIMEOUT;
+        return (uint32_t)SDH_ERR_TIMEOUT;
     }
 
     SDH_SDCommand(sdh, 7ul, 0ul);
