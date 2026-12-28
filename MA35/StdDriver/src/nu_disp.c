@@ -27,6 +27,7 @@
 */
 
 static const DISP_LCD_INFO *g_psDispLcdInfo_Curr = NULL;
+static uint32_t g_u32VideoFBConf = 0U;
 
 static uint32_t DISP_GetBitPerPixel(E_FB_FMT eFbFmt)
 {
@@ -217,8 +218,11 @@ int DISP_SetTransparencyMode(E_DISP_LAYER eLayer, E_TRANSPARENCY_MODE eTM)
     {
 
     case eLayer_Video:
-        DISP->FrameBufferConfig0 &= ~DISP_FrameBufferConfig0_TRANSPARENCY_Msk;
-        DISP->FrameBufferConfig0 |= (eTM << DISP_FrameBufferConfig0_TRANSPARENCY_Pos);
+        g_u32VideoFBConf = (g_u32VideoFBConf & ~DISP_FrameBufferConfig0_TRANSPARENCY_Msk) |
+                           (eTM << DISP_FrameBufferConfig0_TRANSPARENCY_Pos) |
+                           DISP_FrameBufferConfig0_RESET_Msk;
+        DISP->FrameBufferConfig0 = g_u32VideoFBConf;
+        NU_DISP_DSB();
         break;
 
     case eLayer_Overlay:
@@ -284,11 +288,15 @@ int DISP_Trigger(E_DISP_LAYER eLayer, uint32_t u32Action)
             /* Generate Pixel clock */
             DISP_GeneratePixelClk(g_psDispLcdInfo_Curr->sLcdTiming.u32PCF);
 
-            DISP->FrameBufferConfig0 |= DISP_FrameBufferConfig0_OUTPUT_Msk;
+            g_u32VideoFBConf |= (DISP_FrameBufferConfig0_OUTPUT_Msk | DISP_FrameBufferConfig0_RESET_Msk);
+            DISP->FrameBufferConfig0 = g_u32VideoFBConf;
+            NU_DISP_DSB();
         }
         else
         {
-            DISP->FrameBufferConfig0 &= ~DISP_FrameBufferConfig0_OUTPUT_Msk;
+            g_u32VideoFBConf &= ~DISP_FrameBufferConfig0_OUTPUT_Msk;
+            DISP->FrameBufferConfig0 = g_u32VideoFBConf;
+            NU_DISP_DSB();
 
             /* Stop pixel clock. */
             DISP_SuspendPixelClk();
@@ -471,35 +479,80 @@ int DISP_SetFBFmt(E_DISP_LAYER eLayer, E_FB_FMT eFbFmt, uint32_t u32Pitch)
     {
     case eLayer_Video:
     {
-        uint32_t u32ResWidth, u32ResHeight;
-        uint32_t u32FBConf = DISP->FrameBufferConfig0;
+        uint32_t u32ResWidth, u32ResHeight, u32FBAddr;
+        uint32_t u32FBConf = g_u32VideoFBConf;
+        vu32 vu32UsDelay = CLK_GetPLLClockFreq(CAPLL) / 1000000U;
+        vu32 vu32Delay;
 
-        u32ResWidth = (DISP->FrameBufferSize0 & DISP_FrameBufferSize0_WIDTH_Msk) >> DISP_FrameBufferSize0_WIDTH_Pos;
+        if (vu32UsDelay == 0U)
+        {
+            vu32UsDelay = 800U;
+        }
+
+        u32ResWidth  = (DISP->FrameBufferSize0 & DISP_FrameBufferSize0_WIDTH_Msk) >> DISP_FrameBufferSize0_WIDTH_Pos;
         u32ResHeight = (DISP->FrameBufferSize0 & DISP_FrameBufferSize0_HEIGHT_Msk) >> DISP_FrameBufferSize0_HEIGHT_Pos;
+        u32FBAddr    = DISP->FrameBufferAddress0;
 
-        DISP->FrameBufferConfig0 = 0;
-        u32FBConf = (u32FBConf & ~DISP_FrameBufferConfig0_FORMAT_Msk) |
+        /*
+         * If display output is active, disable OUTPUT first and wait for VBLANK
+         * so all in-flight AXI DMA read bursts finish before asserting RESET=0.
+         * Pulsing RESET=0 mid-scanline without draining leaves stale beats in
+         * the Display FIFO and causes persistent horizontal shift/wrap-around.
+         */
+        if (u32FBConf & DISP_FrameBufferConfig0_OUTPUT_Msk)
+        {
+            uint32_t u32Guard = 200000U;
+
+            DISP->FrameBufferConfig0 = (u32FBConf & ~DISP_FrameBufferConfig0_OUTPUT_Msk) |
+                                       DISP_FrameBufferConfig0_RESET_Msk;
+            NU_DISP_DSB();
+
+            if (u32ResHeight > 0U)
+            {
+                while (u32Guard-- > 0U)
+                {
+                    uint32_t u32CurY = (DISP->DisplayCurrentLocation0 & DISP_DisplayCurrentLocation0_Y_Msk) >>
+                                       DISP_DisplayCurrentLocation0_Y_Pos;
+                    if (u32CurY >= u32ResHeight)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+
+        /* Assert RESET=0 and hold long enough for VPLL domain & Display FIFO to clear. */
+        DISP->FrameBufferConfig0 = 0U;
+        NU_DISP_DSB();
+        vu32Delay = 200U * vu32UsDelay;
+        while (vu32Delay--);
+
+        u32FBConf = (u32FBConf & ~(DISP_FrameBufferConfig0_FORMAT_Msk | DISP_FrameBufferConfig0_YUV_Msk)) |
                     (eFbFmt << DISP_FrameBufferConfig0_FORMAT_Pos) |
+                    (eYUV_709_BT709 << DISP_FrameBufferConfig0_YUV_Pos) |
                     DISP_FrameBufferConfig0_RESET_Msk;
+        g_u32VideoFBConf = u32FBConf;
 
-        /* Set frame buffer address registers */
+        /* Set frame buffer size, stride and plane addresses while RESET=0. */
         DISP->FrameBufferSize0 = (u32ResHeight << DISP_FrameBufferSize0_HEIGHT_Pos) |
                                  (u32ResWidth << DISP_FrameBufferSize0_WIDTH_Pos);
 
-        /* Set frame buffer address registers */
-        // Y, RGB
-        //DISP->FrameBufferAddress0;
         DISP->FrameBufferStride0 = u32Pitch;
 
-        // U
-        DISP->FrameBufferUPlanarAddress0 = DISP->FrameBufferAddress0 + u32Pitch * u32ResHeight;
+        /* U plane */
+        DISP->FrameBufferUPlanarAddress0 = u32FBAddr + u32Pitch * u32ResHeight;
         DISP->FrameBufferUStride0 = u32Pitch;
 
-        // V
+        /* V plane */
         DISP->FrameBufferVPlanarAddress0 = DISP->FrameBufferUPlanarAddress0 + u32Pitch * u32ResHeight / 2;
-        DISP->FrameBufferVStride0 = u32Pitch;
+        DISP->FrameBufferVStride0 = u32Pitch / 2;
 
-        DISP->FrameBufferConfig0 = u32FBConf;
+        /* Re-arm Y base address together with U/V planes before releasing RESET=1. */
+        DISP->FrameBufferAddress0 = u32FBAddr;
+
+        NU_DISP_DSB();
+        DISP->FrameBufferConfig0 = g_u32VideoFBConf;
+        NU_DISP_DSB();
 
         break;
     }
@@ -541,9 +594,11 @@ int DISP_SetFBConfig(E_DISP_LAYER eLayer, E_FB_FMT eFbFmt, uint32_t u32ResWidth,
 
         DISP->IndexColorTableIndex0 = 0U;
 
-        DISP->FrameBufferConfig0 = (eFbFmt << DISP_FrameBufferConfig0_FORMAT_Pos) |
-                                   (eYUV_709_BT709 << DISP_FrameBufferConfig0_YUV_Pos) |
-                                   (DISP_FrameBufferConfig0_RESET_Msk);
+        g_u32VideoFBConf = (eFbFmt << DISP_FrameBufferConfig0_FORMAT_Pos) |
+                           (eYUV_709_BT709 << DISP_FrameBufferConfig0_YUV_Pos) |
+                           (DISP_FrameBufferConfig0_RESET_Msk);
+        DISP->FrameBufferConfig0 = g_u32VideoFBConf;
+        NU_DISP_DSB();
 
         break;
 
@@ -609,6 +664,7 @@ int32_t DISP_LCDInit(const DISP_LCD_INFO *psLCDInfo)
     vu32Timeout = 100 * vu32UsDelay;
     while (vu32Timeout--);
 
+    g_u32VideoFBConf = 0U;
     DISP->FrameBufferConfig0 = 0U;
     DISP->AQHiClockControl = 0x00071900U;
     DISP->AQHiClockControl = 0x00070900U;

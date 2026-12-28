@@ -235,6 +235,7 @@ typedef struct
 
 int32_t DISP_LCDInit(const DISP_LCD_INFO *psLCDInfo);
 int32_t DISP_LCDDeinit(void);
+uint64_t DISP_GeneratePixelClk(uint32_t u32PixClkInHz);
 int DISP_SetFBConfig(E_DISP_LAYER eLayer, E_FB_FMT eFbFmt, uint32_t u32ResWidth, uint32_t u32ResHeight, uint32_t u32DMAFBStartAddr);
 void DISP_SetPanelConf(DISP_PANEL_CONF *psPanelConf);
 void DISP_SetTiming(DISP_LCD_TIMING *psLCDTiming);
