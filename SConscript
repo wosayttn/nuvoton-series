@@ -7,8 +7,8 @@ cwd  = GetCurrentDir()
 if GetDepend(['ARCH_ARM_CORTEX_M']):
     objs = objs + SConscript('CMSIS/SConscript')
 
-if GetDepend(['SOC_SERIES_MA35D1']):
-    objs = objs + SConscript('MA35D1/SConscript')
+if GetDepend(['SOC_SERIES_MA35D1']) or GetDepend(['SOC_SERIES_MA35D0']) or GetDepend(['SOC_SERIES_MA35H0']):
+    objs = objs + SConscript('MA35/SConscript')
 
 if GetDepend(['SOC_SERIES_M460']):
     objs = objs + SConscript('M460/SConscript')
