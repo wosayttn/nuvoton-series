@@ -50,6 +50,47 @@
  *
  * @details     Rx FIFO Configuration for RX_FIFO_0 and RX_FIFO_1.
  */
+static void CANFD_MemZero(volatile void *pvDst, uint32_t u32Bytes)
+{
+    volatile uint32_t *pu32Dst = (volatile uint32_t *)pvDst;
+    volatile uint8_t *pu8Dst;
+    uint32_t u32Words = u32Bytes >> 2;
+    uint32_t u32Rem = u32Bytes & 3U;
+
+    while (u32Words-- > 0U)
+    {
+        *pu32Dst++ = 0U;
+    }
+
+    pu8Dst = (volatile uint8_t *)pu32Dst;
+    while (u32Rem-- > 0U)
+    {
+        *pu8Dst++ = 0U;
+    }
+}
+
+static void CANFD_MemCopy(volatile void *pvDst, const volatile void *pvSrc, uint32_t u32Bytes)
+{
+    volatile uint32_t *pu32Dst = (volatile uint32_t *)pvDst;
+    const volatile uint32_t *pu32Src = (const volatile uint32_t *)pvSrc;
+    volatile uint8_t *pu8Dst;
+    const volatile uint8_t *pu8Src;
+    uint32_t u32Words = u32Bytes >> 2;
+    uint32_t u32Rem = u32Bytes & 3U;
+
+    while (u32Words-- > 0U)
+    {
+        *pu32Dst++ = *pu32Src++;
+    }
+
+    pu8Dst = (volatile uint8_t *)pu32Dst;
+    pu8Src = (const volatile uint8_t *)pu32Src;
+    while (u32Rem-- > 0U)
+    {
+        *pu8Dst++ = *pu8Src++;
+    }
+}
+
 static void CANFD_InitRxFifo(CANFD_T *psCanfd, uint32_t u32RxFifoNum, CANFD_RAM_PART_T *psRamConfig, CANFD_ELEM_SIZE_T *psElemSize, uint32_t u32FifoWM, E_CANFD_DATA_FIELD_SIZE eFifoSize)
 {
     CANFD_RX_BUF_T *psHeadAddr;
@@ -91,7 +132,7 @@ static void CANFD_InitRxFifo(CANFD_T *psCanfd, uint32_t u32RxFifoNum, CANFD_RAM_
             }
 
             /*Clear the RX FIFO 0 Memory*/
-            memset((void *)psHeadAddr, 0x00, (u32Size * 4 * psElemSize->u32RxFifo0));
+            CANFD_MemZero((volatile void *)psHeadAddr, (u32Size * 4U * psElemSize->u32RxFifo0));
         }
         else
         {
@@ -124,8 +165,8 @@ static void CANFD_InitRxFifo(CANFD_T *psCanfd, uint32_t u32RxFifoNum, CANFD_RAM_
                 u32Size = u32Size * 4U - 10U;
             }
 
-            /*Clear the RX FIFO 0 Memory*/
-            memset((uint32_t *)psHeadAddr, 0x00, (u32Size * 4 * psElemSize->u32RxFifo1));
+            /*Clear the RX FIFO 1 Memory*/
+            CANFD_MemZero((volatile void *)psHeadAddr, (u32Size * 4U * psElemSize->u32RxFifo1));
         }
         else
         {
@@ -188,7 +229,7 @@ static void CANFD_InitTxDBuf(CANFD_T *psCanfd, CANFD_RAM_PART_T *psRamConfig, CA
     }
 
     /*Clear the TX Buffer Memory*/
-    memset((void *)psHeadAddr, 0x00, (u32Size * 4 * psElemSize->u32TxBuf));
+    CANFD_MemZero((volatile void *)psHeadAddr, (u32Size * 4U * psElemSize->u32TxBuf));
 }
 
 
@@ -229,7 +270,7 @@ static void CANFD_InitRxDBuf(CANFD_T *psCanfd, CANFD_RAM_PART_T *psRamConfig, CA
     }
 
     /*Clear the RX Buffer Memory*/
-    memset((void *)psHeadAddr, 0x00, (u32Size * 4 * psElemSize->u32RxBuf));
+    CANFD_MemZero((volatile void *)psHeadAddr, (u32Size * 4U * psElemSize->u32RxBuf));
 }
 
 /**
@@ -273,7 +314,7 @@ static void CANFD_ConfigSIDFC(CANFD_T *psCanfd, CANFD_RAM_PART_T *psRamConfig, C
     psCanfd->SIDFC = ((psElemSize->u32SIDFC & 0xFF) << CANFD_SIDFC_LSS_Pos) | (psRamConfig->u32SIDFC_FLSSA & CANFD_SIDFC_FLSSA_Msk);
 
     /*Clear the Filter List Memory*/
-    memset((void *)psHeadAddr, 0x00, (psElemSize->u32SIDFC * sizeof(CANFD_SID_FILTER_T)));
+    CANFD_MemZero((volatile void *)psHeadAddr, (psElemSize->u32SIDFC * (uint32_t)sizeof(CANFD_SID_FILTER_T)));
 }
 
 
@@ -297,7 +338,7 @@ static void CANFD_ConfigXIDFC(CANFD_T *psCanfd, CANFD_RAM_PART_T *psRamConfig, C
     psCanfd->XIDFC = ((psElemSize->u32XIDFC & 0xFF) << CANFD_XIDFC_LSE_Pos) | (psRamConfig->u32XIDFC_FLESA & CANFD_XIDFC_FLESA_Msk);
 
     /*Clear the Filter List Memory*/
-    memset((void *)psHeadAddr, 0x00, (psElemSize->u32XIDFC * sizeof(CANFD_XID_FILTER_T)));
+    CANFD_MemZero((volatile void *)psHeadAddr, (psElemSize->u32XIDFC * (uint32_t)sizeof(CANFD_XID_FILTER_T)));
 }
 
 /**
@@ -1328,7 +1369,7 @@ void *CANFD_Transfer(CANFD_T *psCanfd, E_CANFD_MSG eCanfdMsg, void *psUserData, 
 
             /* read the message */
             if (psUserData)
-                memcpy((void *)psUserData, psRxBuffer, sizeof(CANFD_RX_BUF_T));
+                CANFD_MemCopy((volatile void *)psUserData, (const volatile void *)psRxBuffer, (uint32_t)sizeof(CANFD_RX_BUF_T));
 
             /* we got the message */
             *pRXFA = GetIndex;
@@ -1365,7 +1406,7 @@ void *CANFD_Transfer(CANFD_T *psCanfd, E_CANFD_MSG eCanfdMsg, void *psUserData, 
                 /* read the message */
                 if (psUserData)
                 {
-                    memcpy((void *)psUserData, psRxBuffer, sizeof(CANFD_RX_BUF_T));
+                    CANFD_MemCopy((volatile void *)psUserData, (const volatile void *)psRxBuffer, (uint32_t)sizeof(CANFD_RX_BUF_T));
 
                     /* clear 'new data' flag */
                     if (u32Idx < 32)
@@ -1394,7 +1435,7 @@ void *CANFD_Transfer(CANFD_T *psCanfd, E_CANFD_MSG eCanfdMsg, void *psUserData, 
         {
             CANFD_TX_BUF_T *psDstTxBuf = CANFD_GET_TXBUF_ADDR(psCanfd, u32Idx);
 
-            memcpy((void *)psDstTxBuf, psUserData, sizeof(CANFD_TX_BUF_T));
+            CANFD_MemCopy((volatile void *)psDstTxBuf, (const volatile void *)psUserData, (uint32_t)sizeof(CANFD_TX_BUF_T));
 
             /* Request append new Tx buffer. */
             psCanfd->TXBAR = (1 << u32Idx);
@@ -1415,7 +1456,7 @@ void *CANFD_Transfer(CANFD_T *psCanfd, E_CANFD_MSG eCanfdMsg, void *psUserData, 
             /* Read the message */
             if (psUserData)
             {
-                memcpy(psUserData, (void *)psTxEvtBuf, sizeof(CANFD_TX_EVENT_T));
+                CANFD_MemCopy((volatile void *)psUserData, (const volatile void *)psTxEvtBuf, (uint32_t)sizeof(CANFD_TX_EVENT_T));
 
                 /* Got the message */
                 psCanfd->TXEFA = GetIndex;
@@ -1444,8 +1485,8 @@ void *CANFD_Transfer(CANFD_T *psCanfd, E_CANFD_MSG eCanfdMsg, void *psUserData, 
             /*Get the Filter List Configuration Address in the RAM*/
             CANFD_SID_FILTER_T *psFilter = CANFD_GET_SID_ADDR(psCanfd, u32Idx);
 
-            /* Write the Extended ID filter element to RAM */
-            memcpy((void *)psFilter, (void *)psUserData, sizeof(CANFD_SID_FILTER_T));
+            /* Write the Standard ID filter element to RAM */
+            CANFD_MemCopy((volatile void *)psFilter, (const volatile void *)psUserData, (uint32_t)sizeof(CANFD_SID_FILTER_T));
 
             pvRetMsgBufAddr = (void *)psFilter;
         }
@@ -1464,7 +1505,7 @@ void *CANFD_Transfer(CANFD_T *psCanfd, E_CANFD_MSG eCanfdMsg, void *psUserData, 
             CANFD_XID_FILTER_T *psFilter = CANFD_GET_XID_ADDR(psCanfd, u32Idx);
 
             /* Write the Extended ID filter element to RAM */
-            memcpy((void *)psFilter, psUserData, sizeof(CANFD_XID_FILTER_T));
+            CANFD_MemCopy((volatile void *)psFilter, (const volatile void *)psUserData, (uint32_t)sizeof(CANFD_XID_FILTER_T));
 
             pvRetMsgBufAddr = (void *)psFilter;
         }
