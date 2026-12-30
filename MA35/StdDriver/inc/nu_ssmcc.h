@@ -57,6 +57,7 @@ typedef struct ssmcc_param
 
 void SSMCC_SetRegion0(uint32_t u32Attr);
 void SSMCC_SetRegion(SSMCC_PARAM_T *psParam);
+void SSMCC_CloseChannels(void);
 
 
 /*@}*/ /* end of group SSMCC_EXPORTED_FUNCTIONS */
